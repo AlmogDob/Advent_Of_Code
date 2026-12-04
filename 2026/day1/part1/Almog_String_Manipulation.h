@@ -4,9 +4,10 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include <string.h>
+#include <errno.h>
 #include <float.h>
 #include <stdint.h>
-#include <limits>
+#include <limits.h>
 #include <math.h>
 
 #ifndef ASM_MALLOC
@@ -226,7 +227,7 @@ ASM_DEF void asm_string_view_print_imp(struct Asm_String_View sv, size_t padding
     printf("%*.selements: \"%.*s\"\n", (int)padding, "", (int)sv.length, sv.elements);
 }
 
-static size_t asm_sv_skip_base_prefix(const char *text, size_t len,
+static size_t asm_string_view_skip_base_prefix(const char *text, size_t len,
                                       size_t i, size_t base)
 {
     if (i >= len || len - i < 2 || text[i] != '0') {
@@ -243,20 +244,20 @@ static size_t asm_sv_skip_base_prefix(const char *text, size_t len,
     return i;
 }
 
-static uintmax_t asm_sv_parse_integer(struct Asm_String_View *sv, size_t base, uintmax_t positive_limit, uintmax_t negative_limit, bool *negative)
+static uintmax_t asm_string_view_parse_integer(struct Asm_String_View *sv, size_t base, uintmax_t positive_limit, uintmax_t negative_limit, bool *negative)
 {
     /* BY AI */
     *negative = false;
     if (base < 2 || base > 36) return 0;
 
-    size_t i = asm_sv_skip_space(*sv);
+    size_t i = asm_string_view_skip_space(*sv);
     if (i < sv->length && (sv->elements[i] == '+' || sv->elements[i] == '-')) {
         *negative = sv->elements[i] == '-';
         ++i;
     }
     if (*negative && negative_limit == 0) return 0;
 
-    i = asm_sv_skip_base_prefix(sv->elements, sv->length, i, base);
+    i = asm_string_view_skip_base_prefix(sv->elements, sv->length, i, base);
 
     uintmax_t limit = *negative ? negative_limit : positive_limit;
     uintmax_t cutoff = limit / base;
@@ -265,7 +266,7 @@ static uintmax_t asm_sv_parse_integer(struct Asm_String_View *sv, size_t base, u
     size_t start = i;
 
     for (; i < sv->length; ++i) {
-        int digit = asm_sv_digit(sv->elements[i]);
+        int digit = asm_string_view_digit(sv->elements[i]);
         if (digit < 0 || (size_t)digit >= base) break;
 
         uintmax_t d = (uintmax_t)digit;
@@ -276,7 +277,7 @@ static uintmax_t asm_sv_parse_integer(struct Asm_String_View *sv, size_t base, u
         }
     }
 
-    if (i != start) asm_sv_consume(sv, i);
+    if (i != start) asm_string_view_consume(sv, i);
     return value;
 }
 
@@ -285,7 +286,7 @@ ASM_DEF int asm_string_view_to_int(struct Asm_String_View *sv, size_t base)
     /* BY AI */
     const uintmax_t negative_limit = (uintmax_t)(-(INT_MIN + 1)) + 1;
     bool negative;
-    uintmax_t value = asm_sv_parse_integer(sv, base, INT_MAX, negative_limit, &negative);
+    uintmax_t value = asm_string_view_parse_integer(sv, base, INT_MAX, negative_limit, &negative);
 
     if (!negative) return (int)value;
     if (value == negative_limit) return INT_MIN;
@@ -296,10 +297,10 @@ ASM_DEF size_t asm_string_view_to_size_t(struct Asm_String_View *sv, size_t base
 {
     /* BY AI */
     bool negative;
-    return (size_t)asm_sv_parse_integer(sv, base, SIZE_MAX, 0, &negative);
+    return (size_t)asm_string_view_parse_integer(sv, base, SIZE_MAX, 0, &negative);
 }
 
-static bool asm_sv_is_exp_marker(char ch, size_t base)
+static bool asm_string_view_is_exp_marker(char ch, size_t base)
 {
     /* BY AI */
     if (base <= 14) {
@@ -311,7 +312,7 @@ static bool asm_sv_is_exp_marker(char ch, size_t base)
     }
 }
 
-static long double asm_sv_parse_real(struct Asm_String_View *sv, size_t base)
+static long double asm_string_view_parse_real(struct Asm_String_View *sv, size_t base)
 {
     /* BY AI */
     if (base < 2 || base > 25) {
@@ -321,7 +322,7 @@ static long double asm_sv_parse_real(struct Asm_String_View *sv, size_t base)
     const char *text = sv->elements;
     const size_t len = sv->length;
     const long double radix = (long double)base;
-    size_t i = asm_sv_skip_space(*sv);
+    size_t i = asm_string_view_skip_space(*sv);
 
     bool negative = false;
     if (i < len && (text[i] == '+' || text[i] == '-')) {
@@ -329,7 +330,7 @@ static long double asm_sv_parse_real(struct Asm_String_View *sv, size_t base)
         ++i;
     }
 
-    i = asm_sv_skip_base_prefix(text, len, i, base);
+    i = asm_string_view_skip_base_prefix(text, len, i, base);
 
     bool saw_digit = false;
     bool saw_point = false;
@@ -340,14 +341,14 @@ static long double asm_sv_parse_real(struct Asm_String_View *sv, size_t base)
     /* Normalize as we scan so a long mantissa doesn't overflow. */
     for (; i < len; ++i) {
         char ch = text[i];
-        if (asm_sv_is_exp_marker(ch, base)) {
+        if (asm_string_view_is_exp_marker(ch, base)) {
             break;
         }
         if (ch == '.' && !saw_point) {
             saw_point = true;
             continue;
         }
-        int digit = asm_sv_digit(ch);
+        int digit = asm_string_view_digit(ch);
         if (digit < 0 || (size_t)digit >= base) {
             break;
         }
@@ -373,7 +374,7 @@ static long double asm_sv_parse_real(struct Asm_String_View *sv, size_t base)
     }
 
     long double explicit_exp = 0.0L;
-    if (i < len && asm_sv_is_exp_marker(text[i], base)) {
+    if (i < len && asm_string_view_is_exp_marker(text[i], base)) {
         ++i;
         bool exp_negative = false;
         if (i < len && (text[i] == '+' || text[i] == '-')) {
@@ -398,7 +399,7 @@ static long double asm_sv_parse_real(struct Asm_String_View *sv, size_t base)
     }
 
     /* Commit only after validating the mantissa and any exponent. */
-    asm_sv_consume(sv, i);
+    asm_string_view_consume(sv, i);
     if (mantissa == 0.0L) {
         return negative ? -0.0L : 0.0L;
     }
@@ -430,7 +431,7 @@ static long double asm_sv_parse_real(struct Asm_String_View *sv, size_t base)
 ASM_DEF float asm_string_view_to_float(struct Asm_String_View *sv, size_t base)
 {
     /* BY AI */
-    long double value = asm_sv_parse_real(sv, base);
+    long double value = asm_string_view_parse_real(sv, base);
 
     if (value > FLT_MAX) return HUGE_VALF;
     if (value < -FLT_MAX) return -HUGE_VALF;
@@ -453,7 +454,7 @@ ASM_DEF size_t asm_string_view_skip_space(struct Asm_String_View sv)
 ASM_DEF double asm_string_view_to_double(struct Asm_String_View *sv, size_t base)
 {
     /* BY AI */
-    long double value = asm_sv_parse_real(sv, base);
+    long double value = asm_string_view_parse_real(sv, base);
 
     if (value > DBL_MAX) return HUGE_VAL;
     if (value < -DBL_MAX) return -HUGE_VAL;
