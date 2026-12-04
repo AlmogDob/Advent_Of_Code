@@ -34,7 +34,7 @@ int main()
             biggest_ID = IDs.elements[i];
         }
     }
-    for (size_t i = 0; i < biggest_ID; i++) {
+    for (size_t i = 0; i < biggest_ID + 1; i++) {
         ada_append(int, hist, 0);
     }
     for (size_t i = 0; i < IDs.length; i++) {
