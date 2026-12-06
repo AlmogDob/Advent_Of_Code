@@ -1,0 +1,302 @@
+#define ASM_DEF static
+
+#define asm_dprintERROR(...)                                        \
+    do {                                                            \
+        fprintf(stderr, "[Error] %s:%d:\n%*sIn function '%s':\n%*s",\
+                __FILE__, __LINE__, 8, "", __func__, 8, "");        \
+        fprintf(stderr, __VA_ARGS__);                               \
+        fputc('\n', stderr);                                        \
+    } while (0)
+
+#define ASM_MALLOC malloc
+
+#define ASM_FREE free
+
+#define ASM_ASSERT assert
+
+#define NUMBER_OF_COLORS 6
+
+#define ada_dprintERROR(...)                                        \
+    do {                                                            \
+        fprintf(stderr, "[Error] %s:%d:\n%*sIn function '%s':\n%*s",\
+                __FILE__, __LINE__, 8, "", __func__, 8, "");        \
+        fprintf(stderr, __VA_ARGS__);                               \
+        fputc('\n', stderr);                                        \
+    } while (0)
+
+#define ADA_EXIT exit
+
+#define ADA_EXIT_FAILURE EXIT_FAILURE
+
+#define ADA_MALLOC malloc
+
+#define ADA_REALLOC realloc
+
+#define ada_init_array(type, header)                        \
+    do {                                                    \
+        size_t ada_internal_capacity = (ADA_INIT_CAPACITY); \
+        ADA_FREE((header).elements);                        \
+        (header).elements = (type *)ada_internal_allocate(  \
+            ada_internal_capacity, sizeof(type));           \
+        (header).length = 0;                                \
+        (header).capacity = ada_internal_capacity;          \
+    } while (0)
+
+#define ada_append(type, header, value)                                     \
+    do {                                                                    \
+        type ada_internal_value = (value);                                  \
+        if ((header).length == (header).capacity) {                         \
+            size_t ada_internal_capacity = ada_internal_grown_capacity(     \
+                (header).capacity, sizeof(type));                           \
+            (header).elements = (type *)ada_internal_resize(                \
+                (header).elements, (header).length, ada_internal_capacity,  \
+                sizeof(type));                                              \
+            (header).capacity = ada_internal_capacity;                      \
+        }                                                                   \
+        (header).elements[(header).length] = ada_internal_value;            \
+        (header).length++;                                                  \
+    } while (0)
+
+#define asm_dprintINFO(...)                                         \
+    do {                                                            \
+        fprintf(stdout, "[INFO] %s:%d:\n%*sIn function '%s':\n%*s", \
+                __FILE__, __LINE__, 7, "", __func__, 7, "");        \
+        fprintf(stdout, __VA_ARGS__);                               \
+        fputc('\n', stdout);                                        \
+    } while (0)
+
+#define ADA_INIT_CAPACITY 5
+
+#define ADA_FREE free
+
+struct Barcode_List {
+    size_t capacity;
+    size_t length;
+    struct Asm_String_View *elements;
+};
+
+typedef char Word[100];
+
+struct Asm_String_Builder {
+    size_t capacity;
+    size_t length;
+    char *elements;
+};
+
+struct Asm_String_View {
+    size_t length;
+    char *elements;
+};
+
+ASM_DEF struct Asm_String_Builder asm_string_builder_get_from_file_name(char *file_name)
+{
+    struct Asm_String_Builder res = {0};
+
+    FILE *fp = fopen(file_name, "rt");
+    if (fp == NULL) {
+        int err = errno;
+        asm_dprintERROR("Cannot open file %s: %s", file_name, strerror(err));
+        return res;
+    }
+
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        int err = errno;
+        asm_dprintERROR("Failed to seek to end of file %s: %s", file_name, strerror(err));
+        fclose(fp);
+        return res;
+    }
+
+    long size = ftell(fp);
+    if (size < 0) {
+        int err = errno;
+        asm_dprintERROR( "Failed to tell size of file %s: %s", file_name, strerror(err));
+        fclose(fp);
+        return res;
+    }
+
+    if (fseek(fp, 0, SEEK_SET) != 0) {
+        int err = errno;
+        asm_dprintERROR( "Failed to seek to start of file %s: %s", file_name, strerror(err));
+        fclose(fp);
+        return res;
+    }
+
+    res.length = (size_t)size;
+    res.capacity = (size_t)size;
+    res.elements = ASM_MALLOC(res.length);
+    if (res.elements == NULL) {
+        asm_dprintERROR("Memory allocation failed for file %s (%zu bytes).", file_name, res.length);
+        fclose(fp);
+        res.length = 0;
+        return res;
+    }
+
+    res.length = fread(res.elements, 1, res.capacity, fp);
+    if (ferror(fp)) {
+        int err = errno;
+        asm_dprintERROR("Failed to read file %s: %s", file_name, strerror(err));
+        ASM_FREE(res.elements);
+        fclose(fp);
+        return (struct Asm_String_Builder){0};
+    }
+
+    if (fclose(fp) != 0) {
+        int err = errno;
+        asm_dprintERROR( "Failed to close file %s: %s", file_name, strerror(err));
+        ASM_FREE(res.elements);
+        res.elements = NULL;
+        res.length = 0;
+        return res;
+    }
+
+    return res;
+}
+
+ASM_DEF struct Asm_String_View asm_string_view_get_from_string_builder(struct Asm_String_Builder sb)
+{
+    return (struct Asm_String_View){
+        .length = sb.length,
+        .elements = sb.elements
+    };
+}
+
+ASM_DEF struct Asm_String_View asm_string_view_chop_by_delimiter(struct Asm_String_View *sv, char delimiter)
+{
+    ASM_ASSERT(sv != NULL);
+    ASM_ASSERT(sv->length == 0 || sv->elements != NULL);
+
+    struct Asm_String_View res = {
+        .length = 0,
+        .elements = sv->elements,
+    };
+
+    if (sv->length == 0) {
+        return res;
+    }
+
+    size_t i = 0;
+    while (i < sv->length && sv->elements[i] != delimiter) {
+        i++;
+    }
+
+    res.length = i;
+    size_t consumed = i;
+    if (consumed < sv->length) {
+        consumed++; /* Skip the delimiter. */
+    }
+
+    sv->elements += consumed;
+    sv->length -= consumed;
+
+    // asm_dprintINFO("i: %zu", i);
+    // asm_string_view_print(*sv);
+    // asm_string_view_print(res);
+    // ASM_ASSERT(0);
+    return res;
+}
+
+bool does_instructions_tile_the_barcode(struct Asm_String_View instructions, struct Asm_String_View barcode) 
+{
+    if (instructions.length > barcode.length) {return false;}
+    for (size_t i = 0; i < barcode.length; i++) {
+        if (barcode.elements[i] == '?') {continue;}
+        if (barcode.elements[i] != instructions.elements[i % instructions.length]) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+int length_of_shorts_instructions(struct Asm_String_View barcode, char *instructions, size_t instructions_length, size_t instructions_index, size_t color_index)
+{
+    // bool tiles = does_instructions_tile_the_barcode((struct Asm_String_View){.elements = instructions, .length = instructions_length}, barcode);
+    // if (tiles) {
+    //     return (int)instructions_length;
+    // }
+    if (instructions_index >= instructions_length) {
+        return -1;
+    }
+    for (size_t color_index = 0; color_index < NUMBER_OF_COLORS; color_index++) {
+        instructions[instructions_index] = colors[color_index];
+        // printf("%.*s\n", (int)instructions_index + 1, instructions);
+        if (does_instructions_tile_the_barcode((struct Asm_String_View){.elements = instructions, .length = instructions_index + 1}, barcode)) {
+            return (int)instructions_index;
+        } else {
+            return length_of_shorts_instructions(barcode, instructions, instructions_length, instructions_index + 1, color_index);
+        }
+    }
+}
+
+static inline void ada_internal_fail(const char *message) {
+    ada_dprintERROR("%s", message); 
+    ADA_EXIT(ADA_EXIT_FAILURE);
+}
+
+static inline void *ada_internal_allocate(size_t capacity, size_t element_size) {
+    if (capacity > SIZE_MAX / element_size) {
+        ada_internal_fail("Dynamic array allocation size overflow");
+    }
+    if (capacity == 0) {
+        return NULL;
+    }
+    void *pointer = ADA_MALLOC(capacity * element_size);
+    if (pointer == NULL) {
+        ada_internal_fail("Dynamic array allocation failed");
+    }
+    return pointer;
+}
+
+static inline size_t ada_internal_grown_capacity(size_t capacity, size_t element_size) {
+    size_t max_capacity = SIZE_MAX / element_size;
+    if (capacity >= max_capacity) {
+        ada_internal_fail("Dynamic array capacity overflow");
+    }
+    size_t increase = capacity / 2 + 1;
+    if (increase > max_capacity - capacity) {
+        return max_capacity;
+    }
+    return capacity + increase;
+}
+
+static inline void *ada_internal_resize(void *pointer, size_t length, size_t capacity, size_t element_size) {
+    if (capacity == 0 || capacity < length || capacity > SIZE_MAX / element_size) {
+        ada_internal_fail("Invalid dynamic array capacity");
+    }
+    void *new_pointer = ADA_REALLOC(pointer, capacity * element_size);
+    if (new_pointer == NULL) {
+        ada_internal_fail("Dynamic array allocation failed");
+    }
+    return new_pointer;
+}
+
+int main()
+{
+    struct Asm_String_Builder sb = asm_string_builder_get_from_file_name("../test_input1.txt");
+    // struct Asm_String_Builder sb = asm_string_builder_get_from_file_name("../input.txt");
+    struct Asm_String_View sv = asm_string_view_get_from_string_builder(sb);
+
+    struct Barcode_List barcodes = {0};
+    ada_init_array(struct Asm_String_View, barcodes);
+
+    for (; sv.length; ) {
+        struct Asm_String_View barcode = asm_string_view_chop_by_delimiter(&sv, '\n');
+        ada_append(struct Asm_String_View, barcodes, barcode);
+    }
+
+    // for (size_t i = 0; i < barcodes.length; i++) {
+    //     asm_string_view_print(barcodes.elements[i]);
+    // }
+    // struct Asm_String_View inst = asm_string_view_from_CLIT("vr");
+    // asm_dprintINFO("%d", does_instructions_tile_the_barcode(inst, barcodes.elements[1]));
+
+    Word instructions;
+    asm_dprintINFO("%d\n", length_of_shorts_instructions(barcodes.elements[0], instructions, 3, 0, 0));
+
+
+
+    free(sb.elements);
+
+    return 0;
+}
+
