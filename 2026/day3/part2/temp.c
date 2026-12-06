@@ -19,7 +19,7 @@ struct Map {
 #define min(a, b) ((a) < (b) ? (a) : (b))
 #define max(a, b) ((a) > (b) ? (a) : (b))
 
-bool is_part_of_square_with_length_a(size_t a, size_t r, size_t c, struct Map map)
+bool is_part_of_aa_square_with_length_a(size_t a, size_t r, size_t c, struct Map map)
 {
     if (a < 1) {return false;}
     if (MAT_AT(map, r, c) != '#') {return false;}
@@ -29,6 +29,32 @@ bool is_part_of_square_with_length_a(size_t a, size_t r, size_t c, struct Map ma
     if (MAT_AT(map, r, c+a) != '#') {return false;}
     if (MAT_AT(map, r+a, c+a) != '#') {return false;}
     return true;
+}
+
+size_t number_of_part_of_square(size_t r, size_t c, struct Map map)
+{
+    if (MAT_AT(map, r, c) != '#') {
+        return 0;
+    }
+
+    size_t count = 0;
+    const size_t down = map.rows - 1 - r;
+    const size_t right = map.cols - 1 - c;
+    const size_t max_dr = min(c, down);
+
+    for (size_t dr = 0; dr <= max_dr; dr++) {
+        const size_t max_dc = min(right, down - dr);
+
+        for (size_t dc = 1; dc <= max_dc; dc++) {
+            if (MAT_AT(map, r + dr, c + dc) == '#' &&
+                MAT_AT(map, r + dc, c - dr) == '#' &&
+                MAT_AT(map, r + dr + dc, c - dr + dc) == '#') {
+                count++;
+            }
+        }
+    }
+
+    return count;
 }
 
 
@@ -54,20 +80,17 @@ int main()
     map.stride_r = map.cols;
 
     asm_dprintINFO("(%zu x %zu)\n", map.rows, map.cols);
-    // for (size_t r = 0; r < map.rows; r++) {
-    //     for (size_t c = 0; c < map.cols; c++) {
-    //         printf("%c, ", MAT_AT(map, r, c));
-    //     }
-    //     printf("\n");
-    // }
+    for (size_t r = 0; r < map.rows; r++) {
+        for (size_t c = 0; c < map.cols; c++) {
+            printf("%c, ", MAT_AT(map, r, c));
+        }
+        printf("\n");
+    }
 
     size_t count = 0;
     for (size_t r = 0; r < map.rows; r++) {
         for (size_t c = 0; c < map.cols; c++) {
-            size_t max_a = min(map.cols - c - 1, map.rows - r - 1);
-            for (size_t a = 1; a <= max_a; a++) {
-                count += is_part_of_square_with_length_a(a, r, c, map);
-            }
+            count += number_of_part_of_square(r, c, map);
         }
     }
 

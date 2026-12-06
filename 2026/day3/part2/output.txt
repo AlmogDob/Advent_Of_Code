@@ -14,6 +14,10 @@
 
 #define ASM_ASSERT assert
 
+#define MAT_AT(m, i, j) (m).elements[(ASM_ASSERT((i) < (m).rows && (j) < (m).cols), (i) * (m).stride_r + (j))]
+
+#define min(a, b) ((a) < (b) ? (a) : (b))
+
 #define ada_dprintERROR(...)                                        \
     do {                                                            \
         fprintf(stderr, "[Error] %s:%d:\n%*sIn function '%s':\n%*s",\
@@ -64,8 +68,6 @@
         fprintf(stdout, __VA_ARGS__);                               \
         fputc('\n', stdout);                                        \
     } while (0)
-
-#define MAT_AT(m, i, j) (m).elements[(ASM_ASSERT((i) < (m).rows && (j) < (m).cols), (i) * (m).stride_r + (j))]
 
 #define ADA_INIT_CAPACITY 5
 
@@ -198,6 +200,35 @@ ASM_DEF struct Asm_String_View asm_string_view_chop_by_delimiter(struct Asm_Stri
     return res;
 }
 
+size_t number_of_part_of_square(size_t r, size_t c, struct Map map)
+{
+    if (MAT_AT(map, r, c) != '#') {return 0;}
+
+    size_t count = 0;
+    size_t max_a = min(map.cols - 1, map.rows - 1);
+    for (size_t a = 1; a <= max_a; a++) {
+        for (size_t offset = 0; offset <= a; offset++) {
+            size_t r_offset = offset; 
+            size_t c_offset = a - offset; 
+            if (r + r_offset >= map.rows - 1) {continue;}
+            if (c + c_offset >= map.cols - 1) {continue;}
+            if (MAT_AT(map, r + r_offset, c + c_offset) != '#') {continue;}
+            r_offset += a - offset;
+            c_offset -= offset;
+            if (r + r_offset >= map.rows - 1) {continue;}
+            if (c + c_offset >= map.cols - 1) {continue;}
+            if (MAT_AT(map, r + r_offset, c + c_offset) != '#') {continue;}
+            r_offset -= offset;
+            c_offset -= a - offset;
+            if (r + r_offset >= map.rows - 1) {continue;}
+            if (c + c_offset >= map.cols - 1) {continue;}
+            if (MAT_AT(map, r + r_offset, c + c_offset) != '#') {continue;}
+            count++;
+        }
+    }
+
+}
+
 static inline void ada_internal_fail(const char *message) {
     ada_dprintERROR("%s", message); 
     ADA_EXIT(ADA_EXIT_FAILURE);
@@ -265,6 +296,7 @@ int main()
         }
         map.rows++;
     }
+    map.stride_r = map.cols;
 
     asm_dprintINFO("(%zu x %zu)\n", map.rows, map.cols);
     for (size_t r = 0; r < map.rows; r++) {
@@ -273,6 +305,16 @@ int main()
         }
         printf("\n");
     }
+
+    size_t count = 0;
+    for (size_t r = 0; r < map.rows; r++) {
+        for (size_t c = 0; c < map.cols; c++) {
+            count += number_of_part_of_square(r, c, map);
+        }
+    }
+
+    asm_dprintINFO("num of squares: %zu", count);
+
 
 
     free(sb.elements);
