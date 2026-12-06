@@ -1,0 +1,721 @@
+#define ASM_DEF static
+
+#define asm_dprintERROR(...)                                        \
+    do {                                                            \
+        fprintf(stderr, "[Error] %s:%d:\n%*sIn function '%s':\n%*s",\
+                __FILE__, __LINE__, 8, "", __func__, 8, "");        \
+        fprintf(stderr, __VA_ARGS__);                               \
+        fputc('\n', stderr);                                        \
+    } while (0)
+
+#define ASM_MALLOC malloc
+
+#define ASM_FREE free
+
+#define ASM_ASSERT assert
+
+#define asm_min(a, b) ((a) < (b) ? (a) : (b))
+
+#define asm_string_view_compare_CLIT(sv, lit) asm_string_view_compare_CLIT_imp(sv, (lit), sizeof(lit) - 1)
+
+#define asm_ada_dprintERROR(...)                                        \
+    do {                                                            \
+        fprintf(stderr, "[Error] %s:%d:\n%*sIn function '%s':\n%*s",\
+                __FILE__, __LINE__, 8, "", __func__, 8, "");        \
+        fprintf(stderr, __VA_ARGS__);                               \
+        fputc('\n', stderr);                                        \
+    } while (0)
+
+#define ASM_ADA_EXIT ASM_EXIT
+
+#define ASM_ADA_EXIT_FAILURE ASM_EXIT_FAILURE
+
+#define ASM_ADA_REALLOC ASM_REALLOC
+
+#define asm_ada_append(type, header, value)                                     \
+    do {                                                                    \
+        type asm_ada_internal_value = (value);                                  \
+        if ((header).length == (header).capacity) {                         \
+            size_t asm_ada_internal_capacity = asm_ada_internal_grown_capacity(     \
+                (header).capacity, sizeof(type));                           \
+            (header).elements = (type *)asm_ada_internal_resize(                \
+                (header).elements, (header).length, asm_ada_internal_capacity,  \
+                sizeof(type));                                              \
+            (header).capacity = asm_ada_internal_capacity;                      \
+        }                                                                   \
+        (header).elements[(header).length] = asm_ada_internal_value;            \
+        (header).length++;                                                  \
+    } while (0)
+
+#define asm_ada_remove(type, header, index)                                     \
+    do {                                                                    \
+        size_t asm_ada_internal_index = (size_t)(index);                        \
+        if (asm_ada_internal_index >= (header).length) {                        \
+            asm_ada_internal_fail("Dynamic array removal index out of bounds"); \
+        }                                                                   \
+        for (size_t asm_ada_internal_i = asm_ada_internal_index;                    \
+            asm_ada_internal_i < (header).length - 1; asm_ada_internal_i++) {       \
+            (header).elements[asm_ada_internal_i] =                             \
+                (header).elements[asm_ada_internal_i + 1];                      \
+        }                                                                   \
+        (header).length--;                                                  \
+    } while (0)
+
+#define ada_dprintERROR(...)                                        \
+    do {                                                            \
+        fprintf(stderr, "[Error] %s:%d:\n%*sIn function '%s':\n%*s",\
+                __FILE__, __LINE__, 8, "", __func__, 8, "");        \
+        fprintf(stderr, __VA_ARGS__);                               \
+        fputc('\n', stderr);                                        \
+    } while (0)
+
+#define ADA_EXIT exit
+
+#define ADA_EXIT_FAILURE EXIT_FAILURE
+
+#define ADA_MALLOC malloc
+
+#define ada_init_array(type, header)                        \
+    do {                                                    \
+        size_t ada_internal_capacity = (ADA_INIT_CAPACITY); \
+        ADA_FREE((header).elements);                        \
+        (header).elements = (type *)ada_internal_allocate(  \
+            ada_internal_capacity, sizeof(type));           \
+        (header).length = 0;                                \
+        (header).capacity = ada_internal_capacity;          \
+    } while (0)
+
+#define ADA_REALLOC realloc
+
+#define ada_append(type, header, value)                                     \
+    do {                                                                    \
+        type ada_internal_value = (value);                                  \
+        if ((header).length == (header).capacity) {                         \
+            size_t ada_internal_capacity = ada_internal_grown_capacity(     \
+                (header).capacity, sizeof(type));                           \
+            (header).elements = (type *)ada_internal_resize(                \
+                (header).elements, (header).length, ada_internal_capacity,  \
+                sizeof(type));                                              \
+            (header).capacity = ada_internal_capacity;                      \
+        }                                                                   \
+        (header).elements[(header).length] = ada_internal_value;            \
+        (header).length++;                                                  \
+    } while (0)
+
+#define ADA_FREE free
+
+#define ASM_EXIT exit
+
+#define ASM_EXIT_FAILURE EXIT_FAILURE
+
+#define ASM_REALLOC realloc
+
+#define ADA_INIT_CAPACITY 5
+
+enum Button_Type {
+    APPEND,     /*0*/
+    MULTIPLY,   /*1*/
+    DIVIDE,     /*2*/
+    REPLACE,    /*3*/
+    OCT,        /*4*/
+    BKSP,       /*5*/
+    COUNT_OF_BUTTON_TYPES
+};
+
+struct Button {
+    enum Button_Type type;
+    struct Asm_String_View sv;
+};
+
+struct Buttons {
+    size_t capacity;
+    size_t length;
+    struct Button *elements;
+};
+
+struct Display {
+    struct Asm_String_Builder sb;
+    size_t value;
+};
+
+struct Asm_String_Builder {
+    size_t capacity;
+    size_t length;
+    char *elements;
+};
+
+struct Asm_String_View {
+    size_t length;
+    char *elements;
+};
+
+ASM_DEF struct Asm_String_Builder asm_string_builder_get_from_file_name(char *file_name)
+{
+    struct Asm_String_Builder res = {0};
+
+    FILE *fp = fopen(file_name, "rt");
+    if (fp == NULL) {
+        int err = errno;
+        asm_dprintERROR("Cannot open file %s: %s", file_name, strerror(err));
+        return res;
+    }
+
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        int err = errno;
+        asm_dprintERROR("Failed to seek to end of file %s: %s", file_name, strerror(err));
+        fclose(fp);
+        return res;
+    }
+
+    long size = ftell(fp);
+    if (size < 0) {
+        int err = errno;
+        asm_dprintERROR( "Failed to tell size of file %s: %s", file_name, strerror(err));
+        fclose(fp);
+        return res;
+    }
+
+    if (fseek(fp, 0, SEEK_SET) != 0) {
+        int err = errno;
+        asm_dprintERROR( "Failed to seek to start of file %s: %s", file_name, strerror(err));
+        fclose(fp);
+        return res;
+    }
+
+    res.length = (size_t)size;
+    res.capacity = (size_t)size;
+    res.elements = ASM_MALLOC(res.length);
+    if (res.elements == NULL) {
+        asm_dprintERROR("Memory allocation failed for file %s (%zu bytes).", file_name, res.length);
+        fclose(fp);
+        res.length = 0;
+        return res;
+    }
+
+    res.length = fread(res.elements, 1, res.capacity, fp);
+    if (ferror(fp)) {
+        int err = errno;
+        asm_dprintERROR("Failed to read file %s: %s", file_name, strerror(err));
+        ASM_FREE(res.elements);
+        fclose(fp);
+        return (struct Asm_String_Builder){0};
+    }
+
+    if (fclose(fp) != 0) {
+        int err = errno;
+        asm_dprintERROR( "Failed to close file %s: %s", file_name, strerror(err));
+        ASM_FREE(res.elements);
+        res.elements = NULL;
+        res.length = 0;
+        return res;
+    }
+
+    return res;
+}
+
+ASM_DEF struct Asm_String_View asm_string_view_get_from_string_builder(struct Asm_String_Builder sb)
+{
+    return (struct Asm_String_View){
+        .length = sb.length,
+        .elements = sb.elements
+    };
+}
+
+ASM_DEF struct Asm_String_View asm_string_view_chop_by_delimiter(struct Asm_String_View *sv, char delimiter)
+{
+    ASM_ASSERT(sv != NULL);
+    ASM_ASSERT(sv->length == 0 || sv->elements != NULL);
+
+    struct Asm_String_View res = {
+        .length = 0,
+        .elements = sv->elements,
+    };
+
+    if (sv->length == 0) {
+        return res;
+    }
+
+    size_t i = 0;
+    while (i < sv->length && sv->elements[i] != delimiter) {
+        i++;
+    }
+
+    res.length = i;
+    size_t consumed = i;
+    if (consumed < sv->length) {
+        consumed++; /* Skip the delimiter. */
+    }
+
+    sv->elements += consumed;
+    sv->length -= consumed;
+
+    // asm_dprintINFO("i: %zu", i);
+    // asm_string_view_print(*sv);
+    // asm_string_view_print(res);
+    // ASM_ASSERT(0);
+    return res;
+}
+
+ASM_DEF size_t asm_string_view_skip_space(struct Asm_String_View sv)
+{
+    size_t i = 0;
+
+    while (i < sv.length &&
+           strchr(" \t\n\r\f\v", sv.elements[i]) != NULL &&
+           sv.elements[i] != '\0') {
+        ++i;
+    }
+
+    return i;
+}
+
+static size_t asm_string_view_skip_base_prefix(const char *text, size_t len,
+                                      size_t i, size_t base)
+{
+    if (i >= len || len - i < 2 || text[i] != '0') {
+        return i;
+    }
+
+    char ch = text[i + 1];
+    if ((base == 2 && (ch == 'b' || ch == 'B')) ||
+        (base == 8 && (ch == 'o' || ch == 'O')) ||
+        (base == 16 && (ch == 'x' || ch == 'X'))) {
+        return i + 2;
+    }
+
+    return i;
+}
+
+ASM_DEF int asm_string_view_digit(char ch)
+{
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'z') return ch - 'a' + 10;
+    if (ch >= 'A' && ch <= 'Z') return ch - 'A' + 10;
+    return -1;
+}
+
+ASM_DEF void asm_string_view_consume(struct Asm_String_View *sv, size_t n)
+{
+    sv->elements += n;
+    sv->length -= n;
+}
+
+static uintmax_t asm_string_view_parse_integer(struct Asm_String_View *sv, size_t base, uintmax_t positive_limit, uintmax_t negative_limit, bool *negative)
+{
+    /* BY AI */
+    *negative = false;
+    if (base < 2 || base > 36) return 0;
+
+    size_t i = asm_string_view_skip_space(*sv);
+    if (i < sv->length && (sv->elements[i] == '+' || sv->elements[i] == '-')) {
+        *negative = sv->elements[i] == '-';
+        ++i;
+    }
+    if (*negative && negative_limit == 0) return 0;
+
+    i = asm_string_view_skip_base_prefix(sv->elements, sv->length, i, base);
+
+    uintmax_t limit = *negative ? negative_limit : positive_limit;
+    uintmax_t cutoff = limit / base;
+    uintmax_t last_digit = limit % base;
+    uintmax_t value = 0;
+    size_t start = i;
+
+    for (; i < sv->length; ++i) {
+        int digit = asm_string_view_digit(sv->elements[i]);
+        if (digit < 0 || (size_t)digit >= base) break;
+
+        uintmax_t d = (uintmax_t)digit;
+        if (value > cutoff || (value == cutoff && d > last_digit)) {
+            value = limit;
+        } else {
+            value = value * base + d;
+        }
+    }
+
+    if (i != start) asm_string_view_consume(sv, i);
+    return value;
+}
+
+ASM_DEF size_t asm_string_view_to_size_t(struct Asm_String_View *sv, size_t base)
+{
+    /* BY AI */
+    bool negative;
+    return (size_t)asm_string_view_parse_integer(sv, base, SIZE_MAX, 0, &negative);
+}
+
+ASM_DEF int asm_string_view_compare_CLIT_imp(struct Asm_String_View sv, char *lit, size_t length)
+{
+    size_t n = asm_min(sv.length, length);
+
+    for (size_t i = 0; i < n; ++i) {
+        char a = sv.elements[i];
+        char b = lit[i];
+
+        if (a != b) {
+            return a < b ? -1 : 1;
+        }
+    }
+
+    return (sv.length > length) - (sv.length < length);
+}
+
+enum Button_Type get_button_type(struct Asm_String_View button)
+{
+    if (0 == asm_string_view_compare_CLIT(button, "oct")) {
+        return OCT;
+    } else if (0 == asm_string_view_compare_CLIT(button, "bksp")) {
+        return BKSP;
+    } else if (button.elements[0] == '*') {
+        return MULTIPLY;
+    } else if (button.elements[0] == '/') {
+        return DIVIDE;
+    }
+
+    (void)asm_string_view_to_size_t(&button, 10);
+    if (button.length == 0) {
+        return APPEND;
+    } else {
+        return REPLACE;
+    }
+}
+
+static inline void asm_ada_internal_fail(const char *message) {
+    asm_ada_dprintERROR("%s", message); 
+    ASM_ADA_EXIT(ASM_ADA_EXIT_FAILURE);
+}
+
+static inline size_t asm_ada_internal_grown_capacity(size_t capacity, size_t element_size) {
+    size_t max_capacity = SIZE_MAX / element_size;
+    if (capacity >= max_capacity) {
+        asm_ada_internal_fail("Dynamic array capacity overflow");
+    }
+    size_t increase = capacity / 2 + 1;
+    if (increase > max_capacity - capacity) {
+        return max_capacity;
+    }
+    return capacity + increase;
+}
+
+static inline void *asm_ada_internal_resize(void *pointer, size_t length, size_t capacity, size_t element_size) {
+    if (capacity == 0 || capacity < length || capacity > SIZE_MAX / element_size) {
+        asm_ada_internal_fail("Invalid dynamic array capacity");
+    }
+    void *new_pointer = ASM_ADA_REALLOC(pointer, capacity * element_size);
+    if (new_pointer == NULL) {
+        asm_ada_internal_fail("Dynamic array allocation failed");
+    }
+    return new_pointer;
+}
+
+ASM_DEF void asm_string_builder_append_string_view(struct Asm_String_Builder *sb, struct Asm_String_View sv)
+{
+    ASM_ASSERT(sb);
+
+    for (size_t i = 0; i < sv.length; i++) {
+        asm_ada_append(char, *sb, sv.elements[i]);
+    }
+}
+
+static struct Asm_String_Builder asm_format_integer(uintmax_t magnitude, bool negative, size_t base)
+{
+    /* By AI */
+    if (base < 2 || base > 36) {
+        return (struct Asm_String_Builder){0};
+    }
+
+    const char digits[] = "0123456789abcdefghijklmnopqrstuvwxyz";
+    char reversed[sizeof(uintmax_t) * CHAR_BIT];
+    size_t count = 0;
+
+    do {
+        reversed[count++] = digits[magnitude % base];
+        magnitude /= base;
+    } while (magnitude != 0);
+
+    size_t length = count + (negative ? 1 : 0);
+    char *elements = ASM_MALLOC(length + 1);
+    if (elements == NULL) {
+        return (struct Asm_String_Builder){0};
+    }
+
+    size_t i = 0;
+    if (negative) {
+        elements[i++] = '-';
+    }
+    while (count != 0) {
+        elements[i++] = reversed[--count];
+    }
+    elements[i] = '\0';
+
+    return (struct Asm_String_Builder){
+        .capacity = length + 1,
+        .length = length,
+        .elements = elements,
+    };
+}
+
+ASM_DEF struct Asm_String_Builder asm_size_t_to_string_builder(size_t value, size_t base)
+{
+    /* By AI */
+    return asm_format_integer((uintmax_t)value, false, base);
+}
+
+ASM_DEF void asm_string_builder_insert_str(struct Asm_String_Builder *sb, size_t index, char *str, size_t str_length)
+{
+    for (size_t i = 0; i < str_length; i++) {
+        asm_ada_insert(char, *sb, str[i], index + i);
+    }
+}
+
+ASM_DEF void asm_string_builder_replace_str1_with_str2(struct Asm_String_Builder *sb, char *str1, size_t str1_length, char *str2, size_t str2_length)
+{
+    ASM_ASSERT(sb);
+    if (str1_length == 0) return;
+
+    for (size_t i = 0; str1_length <= sb->length - i;) {
+        bool equal = true;
+        for (size_t j = 0; j < str1_length; j++) {
+            if (sb->elements[i+j] != str1[j]) {
+                equal = false;
+                break;
+            }
+        }
+        if (equal) {
+            for (size_t j = 0; j < str1_length; j++) {
+                asm_ada_remove(char, *sb, i);
+            }
+            asm_string_builder_insert_str(sb, i, str2, str2_length);
+            i += str2_length;
+        }
+        else {
+            i++;
+        }
+    }
+}
+
+static inline void ada_internal_fail(const char *message) {
+    ada_dprintERROR("%s", message); 
+    ADA_EXIT(ADA_EXIT_FAILURE);
+}
+
+static inline void *ada_internal_allocate(size_t capacity, size_t element_size) {
+    if (capacity > SIZE_MAX / element_size) {
+        ada_internal_fail("Dynamic array allocation size overflow");
+    }
+    if (capacity == 0) {
+        return NULL;
+    }
+    void *pointer = ADA_MALLOC(capacity * element_size);
+    if (pointer == NULL) {
+        ada_internal_fail("Dynamic array allocation failed");
+    }
+    return pointer;
+}
+
+void update_display(struct Display *disp, struct Button button)
+{
+    ASM_ASSERT(disp);
+
+    struct Display temp_disp = {0};
+    ada_init_array(char, temp_disp.sb);
+    
+    asm_string_builder_append_string_view(&temp_disp.sb, asm_string_view_get_from_string_builder(disp->sb));
+    temp_disp.value = disp->value;
+
+    switch (button.type)
+    {
+        case APPEND:
+        {
+            if (temp_disp.value == 0) {
+                temp_disp.sb.length = 0;
+            }
+            asm_string_builder_append_string_view(&temp_disp.sb, button.sv);
+            struct Asm_String_View temp = asm_string_view_get_from_string_builder(temp_disp.sb);
+            temp_disp.value = asm_string_view_to_size_t(&temp, 10);
+        } break;
+        case MULTIPLY:
+        {
+            asm_string_view_chop_by_delimiter(&button.sv, '*');
+            size_t multiplier = asm_string_view_to_size_t(&button.sv, 10);
+            temp_disp.value *= multiplier;
+            ASM_FREE(temp_disp.sb.elements);
+            temp_disp.sb = asm_size_t_to_string_builder(temp_disp.value, 10);
+        } break;
+        case DIVIDE:
+        {
+            asm_string_view_chop_by_delimiter(&button.sv, '/');
+            size_t divider = asm_string_view_to_size_t(&button.sv, 10);
+            temp_disp.value /= divider;
+            ASM_FREE(temp_disp.sb.elements);
+            temp_disp.sb = asm_size_t_to_string_builder(temp_disp.value, 10);
+        } break;
+        case REPLACE:
+        {
+            struct Asm_String_View A_value = asm_string_view_chop_by_delimiter(&button.sv, '-');
+            asm_string_view_consume(&button.sv, 1);
+            struct Asm_String_View B_value = button.sv;
+            asm_string_builder_replace_str1_with_str2(&temp_disp.sb, A_value.elements, A_value.length, B_value.elements, B_value.length);
+            struct Asm_String_View temp = asm_string_view_get_from_string_builder(temp_disp.sb);
+            temp_disp.value = asm_string_view_to_size_t(&temp, 10);
+        } break;
+        case OCT:
+        {
+            ASM_FREE(temp_disp.sb.elements);
+            temp_disp.sb = asm_size_t_to_string_builder(temp_disp.value, 8);
+            struct Asm_String_View temp = asm_string_view_get_from_string_builder(temp_disp.sb);
+            temp_disp.value = asm_string_view_to_size_t(&temp, 10);
+        } break;
+        case BKSP:
+        {
+            if (temp_disp.sb.length == 1) {
+                temp_disp.sb.elements[0] = '0';
+            } else {
+                temp_disp.sb.length--;
+            }
+            struct Asm_String_View temp = asm_string_view_get_from_string_builder(temp_disp.sb);
+            temp_disp.value = asm_string_view_to_size_t(&temp, 10);
+        } break;
+    }
+
+    if (temp_disp.sb.length > 4) {
+        ASM_FREE(temp_disp.sb.elements);
+    } else {
+        ASM_FREE(disp->sb.elements);
+        *disp = temp_disp;
+    }
+}
+
+static inline size_t ada_internal_grown_capacity(size_t capacity, size_t element_size) {
+    size_t max_capacity = SIZE_MAX / element_size;
+    if (capacity >= max_capacity) {
+        ada_internal_fail("Dynamic array capacity overflow");
+    }
+    size_t increase = capacity / 2 + 1;
+    if (increase > max_capacity - capacity) {
+        return max_capacity;
+    }
+    return capacity + increase;
+}
+
+static inline void *ada_internal_resize(void *pointer, size_t length, size_t capacity, size_t element_size) {
+    if (capacity == 0 || capacity < length || capacity > SIZE_MAX / element_size) {
+        ada_internal_fail("Invalid dynamic array capacity");
+    }
+    void *new_pointer = ADA_REALLOC(pointer, capacity * element_size);
+    if (new_pointer == NULL) {
+        ada_internal_fail("Dynamic array allocation failed");
+    }
+    return new_pointer;
+}
+
+size_t get_display_value(struct Buttons buttons, size_t *button_indexes, size_t button_indexes_length)
+{
+    struct Display disp = {0};
+    ada_init_array(char, disp.sb);
+    ada_append(char, disp.sb, '0');
+    disp.value = 0;
+
+    for (size_t i = 0; i < button_indexes_length; i++) {
+        update_display(&disp, buttons.elements[button_indexes[i]]);
+    }
+
+    size_t value = disp.value;
+    ASM_FREE(disp.sb.elements);
+
+    return value;
+}
+
+int main()
+{
+    struct Asm_String_Builder sb = asm_string_builder_get_from_file_name("../test_input1.txt");
+    // struct Asm_String_Builder sb = asm_string_builder_get_from_file_name("../input.txt");
+    struct Asm_String_View sv_file = asm_string_view_get_from_string_builder(sb);
+
+    struct Buttons buttons = {0};
+    ada_init_array(struct Button, buttons);
+
+    for (; sv_file.length; ) {
+        struct Asm_String_View line = asm_string_view_chop_by_delimiter(&sv_file, '\n');
+        for (; line.length; ) {
+            struct Asm_String_View temp = asm_string_view_chop_by_delimiter(&line, '[');
+            temp = asm_string_view_chop_by_delimiter(&line, ']');
+            // asm_string_view_print(line);
+            // asm_string_view_print(temp);
+            struct Button button = {.sv = temp, .type = get_button_type(temp)};
+            ada_append(struct Button, buttons, button);
+        }
+    }
+    // for (size_t i = 0; i < buttons.length; i++) {
+    //     asm_string_view_print(buttons.elements[i].sv);
+    // }
+
+
+    struct {
+        size_t capacity;
+        size_t length;
+        size_t *elements;
+    } values = {0};
+
+    ada_append(size_t, values, 0); /* No presses. */
+    size_t indexes[9];
+
+    for (size_t i = 0; i < buttons.length; ++i) {
+        indexes[0] = i;
+        ada_append(size_t, values, get_display_value(buttons, indexes, 1));
+        for (size_t j = 0; j < buttons.length; ++j) {
+            indexes[1] = j;
+            ada_append(size_t, values, get_display_value(buttons, indexes, 2));
+            for (size_t k = 0; k < buttons.length; ++k) {
+                indexes[2] = k;
+                ada_append(size_t, values, get_display_value(buttons, indexes, 3));
+                for (size_t i1 = 0; i1 < buttons.length; ++i1) {
+                    indexes[3] = i1;
+                    ada_append(size_t, values, get_display_value(buttons, indexes, 4));
+                    for (size_t j1 = 0; j1 < buttons.length; ++j1) {
+                        indexes[4] = j1;
+                        ada_append(size_t, values, get_display_value(buttons, indexes, 5));
+                        for (size_t k1 = 0; k1 < buttons.length; ++k1) {
+                            indexes[5] = k1;
+                            ada_append(size_t, values, get_display_value(buttons, indexes, 6));
+                            // for (size_t i2 = 0; i2 < buttons.length; ++i2) {
+                            //     indexes[6] = i2;
+                            //     ada_append(size_t, values, get_display_value(buttons, indexes, 7));
+                            //     for (size_t j2 = 0; j2 < buttons.length; ++j2) {
+                            //         indexes[7] = j2;
+                            //         ada_append(size_t, values, get_display_value(buttons, indexes, 8));
+                            //         for (size_t k2 = 0; k2 < buttons.length; ++k2) {
+                            //             indexes[8] = k2;
+                            //             ada_append(size_t, values, get_display_value(buttons, indexes, 9));
+                            //         }
+                            //     }
+                            // }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    qsort(values.elements, values.length, sizeof(values.elements[0]), compare_size_t);
+
+    size_t sum = 0;
+    for (size_t i = 0; i < values.length; ++i) {
+        if (i == 0 || values.elements[i] != values.elements[i - 1]) {
+            sum += values.elements[i];
+        }
+    }
+
+    printf("%zu\n", sum);
+
+
+    ADA_FREE(values.elements);
+    ADA_FREE(buttons.elements);
+
+
+    
+    ASM_FREE(sb.elements);
+
+    return 0;
+}
+
