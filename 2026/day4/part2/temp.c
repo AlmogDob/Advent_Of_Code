@@ -27,18 +27,19 @@ bool is_instruction_length_tiles_barcode(struct Asm_String_View barcode, size_t 
 
     Word instructions;
     for (size_t i = 0; i < length; i++) {
-        instructions[i] = '\0';
+        instructions[i] = '_';
     }
     for (size_t i = 0; i < barcode.length; i++) {
         if (barcode.elements[i] == '?') continue;
         size_t instruction_index = i % length;
-        if (instructions[instruction_index] == '\0') {
+        if (instructions[instruction_index] == '_') {
             instructions[instruction_index] = barcode.elements[i];
         } else if (instructions[instruction_index] != barcode.elements[i]) {
             return false;
         }
     }
 
+    printf("%.*s\n", length, instructions);
     return true;
 }
 
