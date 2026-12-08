@@ -1,0 +1,443 @@
+#define ASM_DEF static
+
+#define asm_dprintERROR(...)                                        \
+    do {                                                            \
+        fprintf(stderr, "[Error] %s:%d:\n%*sIn function '%s':\n%*s",\
+                __FILE__, __LINE__, 8, "", __func__, 8, "");        \
+        fprintf(stderr, __VA_ARGS__);                               \
+        fputc('\n', stderr);                                        \
+    } while (0)
+
+#define ASM_MALLOC malloc
+
+#define ASM_FREE free
+
+#define ASM_ASSERT assert
+
+#define MAX_CONNECTED_LIGHTS 4
+
+#define ada_dprintERROR(...)                                        \
+    do {                                                            \
+        fprintf(stderr, "[Error] %s:%d:\n%*sIn function '%s':\n%*s",\
+                __FILE__, __LINE__, 8, "", __func__, 8, "");        \
+        fprintf(stderr, __VA_ARGS__);                               \
+        fputc('\n', stderr);                                        \
+    } while (0)
+
+#define ADA_EXIT exit
+
+#define ADA_EXIT_FAILURE EXIT_FAILURE
+
+#define ADA_REALLOC realloc
+
+#define ada_append(type, header, value)                                     \
+    do {                                                                    \
+        type ada_internal_value = (value);                                  \
+        if ((header).length == (header).capacity) {                         \
+            size_t ada_internal_capacity = ada_internal_grown_capacity(     \
+                (header).capacity, sizeof(type));                           \
+            (header).elements = (type *)ada_internal_resize(                \
+                (header).elements, (header).length, ada_internal_capacity,  \
+                sizeof(type));                                              \
+            (header).capacity = ada_internal_capacity;                      \
+        }                                                                   \
+        (header).elements[(header).length] = ada_internal_value;            \
+        (header).length++;                                                  \
+    } while (0)
+
+#define ADA_MALLOC malloc
+
+#define ada_init_array(type, header)                        \
+    do {                                                    \
+        size_t ada_internal_capacity = (ADA_INIT_CAPACITY); \
+        ADA_FREE((header).elements);                        \
+        (header).elements = (type *)ada_internal_allocate(  \
+            ada_internal_capacity, sizeof(type));           \
+        (header).length = 0;                                \
+        (header).capacity = ada_internal_capacity;          \
+    } while (0)
+
+#define ADA_INIT_CAPACITY 5
+
+#define ADA_FREE free
+
+struct Light {
+    size_t ID;
+    int connected_IDs[MAX_CONNECTED_LIGHTS];
+    size_t connected_IDs_count;
+};
+
+struct Lights {
+    size_t capacity;
+    size_t length;
+    struct Light *elements;
+};
+
+struct Asm_String_Builder {
+    size_t capacity;
+    size_t length;
+    char *elements;
+};
+
+struct Asm_String_View {
+    size_t length;
+    char *elements;
+};
+
+ASM_DEF struct Asm_String_Builder asm_string_builder_get_from_file_name(char *file_name)
+{
+    struct Asm_String_Builder res = {0};
+
+    FILE *fp = fopen(file_name, "rt");
+    if (fp == NULL) {
+        int err = errno;
+        asm_dprintERROR("Cannot open file %s: %s", file_name, strerror(err));
+        return res;
+    }
+
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        int err = errno;
+        asm_dprintERROR("Failed to seek to end of file %s: %s", file_name, strerror(err));
+        fclose(fp);
+        return res;
+    }
+
+    long size = ftell(fp);
+    if (size < 0) {
+        int err = errno;
+        asm_dprintERROR( "Failed to tell size of file %s: %s", file_name, strerror(err));
+        fclose(fp);
+        return res;
+    }
+
+    if (fseek(fp, 0, SEEK_SET) != 0) {
+        int err = errno;
+        asm_dprintERROR( "Failed to seek to start of file %s: %s", file_name, strerror(err));
+        fclose(fp);
+        return res;
+    }
+
+    res.length = (size_t)size;
+    res.capacity = (size_t)size;
+    res.elements = ASM_MALLOC(res.length);
+    if (res.elements == NULL) {
+        asm_dprintERROR("Memory allocation failed for file %s (%zu bytes).", file_name, res.length);
+        fclose(fp);
+        res.length = 0;
+        return res;
+    }
+
+    res.length = fread(res.elements, 1, res.capacity, fp);
+    if (ferror(fp)) {
+        int err = errno;
+        asm_dprintERROR("Failed to read file %s: %s", file_name, strerror(err));
+        ASM_FREE(res.elements);
+        fclose(fp);
+        return (struct Asm_String_Builder){0};
+    }
+
+    if (fclose(fp) != 0) {
+        int err = errno;
+        asm_dprintERROR( "Failed to close file %s: %s", file_name, strerror(err));
+        ASM_FREE(res.elements);
+        res.elements = NULL;
+        res.length = 0;
+        return res;
+    }
+
+    return res;
+}
+
+ASM_DEF struct Asm_String_View asm_string_view_get_from_string_builder(struct Asm_String_Builder sb)
+{
+    return (struct Asm_String_View){
+        .length = sb.length,
+        .elements = sb.elements
+    };
+}
+
+ASM_DEF struct Asm_String_View asm_string_view_chop_by_delimiter(struct Asm_String_View *sv, char delimiter)
+{
+    ASM_ASSERT(sv != NULL);
+    ASM_ASSERT(sv->length == 0 || sv->elements != NULL);
+
+    struct Asm_String_View res = {
+        .length = 0,
+        .elements = sv->elements,
+    };
+
+    if (sv->length == 0) {
+        return res;
+    }
+
+    size_t i = 0;
+    while (i < sv->length && sv->elements[i] != delimiter) {
+        i++;
+    }
+
+    res.length = i;
+    size_t consumed = i;
+    if (consumed < sv->length) {
+        consumed++; /* Skip the delimiter. */
+    }
+
+    sv->elements += consumed;
+    sv->length -= consumed;
+
+    // asm_dprintINFO("i: %zu", i);
+    // asm_string_view_print(*sv);
+    // asm_string_view_print(res);
+    // ASM_ASSERT(0);
+    return res;
+}
+
+ASM_DEF size_t asm_string_view_skip_space(struct Asm_String_View sv)
+{
+    size_t i = 0;
+
+    while (i < sv.length &&
+           strchr(" \t\n\r\f\v", sv.elements[i]) != NULL &&
+           sv.elements[i] != '\0') {
+        ++i;
+    }
+
+    return i;
+}
+
+static size_t asm_string_view_skip_base_prefix(const char *text, size_t len,
+                                      size_t i, size_t base)
+{
+    if (i >= len || len - i < 2 || text[i] != '0') {
+        return i;
+    }
+
+    char ch = text[i + 1];
+    if ((base == 2 && (ch == 'b' || ch == 'B')) ||
+        (base == 8 && (ch == 'o' || ch == 'O')) ||
+        (base == 16 && (ch == 'x' || ch == 'X'))) {
+        return i + 2;
+    }
+
+    return i;
+}
+
+ASM_DEF int asm_string_view_digit(char ch)
+{
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'z') return ch - 'a' + 10;
+    if (ch >= 'A' && ch <= 'Z') return ch - 'A' + 10;
+    return -1;
+}
+
+ASM_DEF void asm_string_view_consume(struct Asm_String_View *sv, size_t n)
+{
+    sv->elements += n;
+    sv->length -= n;
+}
+
+static uintmax_t asm_string_view_parse_integer(struct Asm_String_View *sv, size_t base, uintmax_t positive_limit, uintmax_t negative_limit, bool *negative)
+{
+    /* BY AI */
+    *negative = false;
+    if (base < 2 || base > 36) return 0;
+
+    size_t i = asm_string_view_skip_space(*sv);
+    if (i < sv->length && (sv->elements[i] == '+' || sv->elements[i] == '-')) {
+        *negative = sv->elements[i] == '-';
+        ++i;
+    }
+    if (*negative && negative_limit == 0) return 0;
+
+    i = asm_string_view_skip_base_prefix(sv->elements, sv->length, i, base);
+
+    uintmax_t limit = *negative ? negative_limit : positive_limit;
+    uintmax_t cutoff = limit / base;
+    uintmax_t last_digit = limit % base;
+    uintmax_t value = 0;
+    size_t start = i;
+
+    for (; i < sv->length; ++i) {
+        int digit = asm_string_view_digit(sv->elements[i]);
+        if (digit < 0 || (size_t)digit >= base) break;
+
+        uintmax_t d = (uintmax_t)digit;
+        if (value > cutoff || (value == cutoff && d > last_digit)) {
+            value = limit;
+        } else {
+            value = value * base + d;
+        }
+    }
+
+    if (i != start) asm_string_view_consume(sv, i);
+    return value;
+}
+
+ASM_DEF size_t asm_string_view_to_size_t(struct Asm_String_View *sv, size_t base)
+{
+    /* BY AI */
+    bool negative;
+    return (size_t)asm_string_view_parse_integer(sv, base, SIZE_MAX, 0, &negative);
+}
+
+ASM_DEF int asm_string_view_to_int(struct Asm_String_View *sv, size_t base)
+{
+    /* BY AI */
+    const uintmax_t negative_limit = (uintmax_t)(-(INT_MIN + 1)) + 1;
+    bool negative;
+    uintmax_t value = asm_string_view_parse_integer(sv, base, INT_MAX, negative_limit, &negative);
+
+    if (!negative) return (int)value;
+    if (value == negative_limit) return INT_MIN;
+    return -(int)value;
+}
+
+void light_print(struct Light light)
+{
+    printf("ID: %zu | {", light.ID);
+    for (size_t i = 0; i < MAX_CONNECTED_LIGHTS; i++) {
+        printf("%s%d", i == 0 ? "" : ", ", light.connected_IDs[i]);
+    }
+    printf("}\n");
+}
+
+void lights_print(struct Lights lights)
+{
+    printf("------------------------------\n");
+    for (size_t i = 0; i < lights.length; i++) {
+        light_print(lights.elements[i]);
+    }
+    printf("------------------------------\n");
+}
+
+int light_index_get_by_ID(struct Lights lights, size_t ID)
+{
+    for (size_t i = 0; i < lights.length; i++) {
+        if (lights.elements[i].ID == ID) {
+            return (int)i;
+        }
+    }
+
+    return -1;
+}
+
+bool light1_is_in_light2(struct Light light1, struct Light light2)
+{
+    for (size_t i = 0; i < light2.connected_IDs_count; i++) {
+        if (light2.connected_IDs[i] == light1.ID) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static inline void ada_internal_fail(const char *message) {
+    ada_dprintERROR("%s", message); 
+    ADA_EXIT(ADA_EXIT_FAILURE);
+}
+
+static inline size_t ada_internal_grown_capacity(size_t capacity, size_t element_size) {
+    size_t max_capacity = SIZE_MAX / element_size;
+    if (capacity >= max_capacity) {
+        ada_internal_fail("Dynamic array capacity overflow");
+    }
+    size_t increase = capacity / 2 + 1;
+    if (increase > max_capacity - capacity) {
+        return max_capacity;
+    }
+    return capacity + increase;
+}
+
+static inline void *ada_internal_resize(void *pointer, size_t length, size_t capacity, size_t element_size) {
+    if (capacity == 0 || capacity < length || capacity > SIZE_MAX / element_size) {
+        ada_internal_fail("Invalid dynamic array capacity");
+    }
+    void *new_pointer = ADA_REALLOC(pointer, capacity * element_size);
+    if (new_pointer == NULL) {
+        ada_internal_fail("Dynamic array allocation failed");
+    }
+    return new_pointer;
+}
+
+void connect_all_connected_IDs(struct Lights *lights, size_t light_index)
+{
+    ASM_ASSERT(light_index < lights->length);
+
+    struct Light current_light = lights->elements[light_index];
+    size_t light_ID = current_light.ID;
+    for (size_t i = 0; i < current_light.connected_IDs_count; i++) {
+        size_t ID_to_check = (size_t)current_light.connected_IDs[i];
+        int light_to_check_index = light_index_get_by_ID(*lights, ID_to_check);
+        // asm_dprintINFO("%zu", ID_to_check);
+        if (light_to_check_index == -1) {
+            struct Light light_to_add = {
+                .ID = ID_to_check,
+                .connected_IDs = {(int)light_ID, -1, -1, -1},
+                .connected_IDs_count = 1,
+            };
+            ada_append(struct Light, *lights, light_to_add);
+        }
+        struct Light *light_to_check = &lights->elements[light_to_check_index];
+        if (!light1_is_in_light2(current_light, *light_to_check)) {
+            light_to_check->connected_IDs[light_to_check->connected_IDs_count++] = (int)light_ID;
+        }
+    }
+}
+
+static inline void *ada_internal_allocate(size_t capacity, size_t element_size) {
+    if (capacity > SIZE_MAX / element_size) {
+        ada_internal_fail("Dynamic array allocation size overflow");
+    }
+    if (capacity == 0) {
+        return NULL;
+    }
+    void *pointer = ADA_MALLOC(capacity * element_size);
+    if (pointer == NULL) {
+        ada_internal_fail("Dynamic array allocation failed");
+    }
+    return pointer;
+}
+
+int main()
+{
+    struct Asm_String_Builder sb = asm_string_builder_get_from_file_name("../test_input1.txt");
+    // struct Asm_String_Builder sb = asm_string_builder_get_from_file_name("../input.txt");
+    struct Asm_String_View sv_file = asm_string_view_get_from_string_builder(sb);
+
+    struct Lights lights = {0};
+    ada_init_array(struct Light, lights);
+
+    for (; sv_file.length; ) {
+        struct Asm_String_View line = asm_string_view_chop_by_delimiter(&sv_file, '\n');
+        struct Light light = {.ID = asm_string_view_to_size_t(&line, 10), {-1, -1, -1, -1}, .connected_IDs_count = 0};
+        for (; line.length; ) {
+            asm_string_view_consume(&line, 1);
+            light.connected_IDs[light.connected_IDs_count++] = asm_string_view_to_int(&line, 10); 
+        }
+        ada_append(struct Light, lights, light);
+    }
+    lights_print(lights);
+
+    size_t previous_lights_length = 0;
+    do {
+        previous_lights_length = lights.length;
+        for (size_t i = 0; i < lights.length; i++) {
+            connect_all_connected_IDs(&lights, i);
+        }
+    }
+    while (previous_lights_length != lights.length);
+
+    // for (size_t i = 0; i < lights.length; i++) {
+    //     connect_all_connected_IDs(&lights, i);
+    // }
+    // for (size_t i = 0; i < lights.length; i++) {
+    //     connect_all_connected_IDs(&lights, i);
+    // }
+
+    lights_print(lights);
+
+    ASM_FREE(lights.elements);
+    ASM_FREE(sb.elements);
+
+    return 0;
+}
+
