@@ -1,0 +1,775 @@
+#define ASM_DEF static
+
+#define asm_dprintERROR(...)                                        \
+    do {                                                            \
+        fprintf(stderr, "[Error] %s:%d:\n%*sIn function '%s':\n%*s",\
+                __FILE__, __LINE__, 8, "", __func__, 8, "");        \
+        fprintf(stderr, __VA_ARGS__);                               \
+        fputc('\n', stderr);                                        \
+    } while (0)
+
+#define ASM_MALLOC malloc
+
+#define ASM_FREE free
+
+#define ASM_ASSERT assert
+
+#define asm_min(a, b) ((a) < (b) ? (a) : (b))
+
+#define ada_dprintERROR(...)                                        \
+    do {                                                            \
+        fprintf(stderr, "[Error] %s:%d:\n%*sIn function '%s':\n%*s",\
+                __FILE__, __LINE__, 8, "", __func__, 8, "");        \
+        fprintf(stderr, __VA_ARGS__);                               \
+        fputc('\n', stderr);                                        \
+    } while (0)
+
+#define ADA_EXIT exit
+
+#define ADA_EXIT_FAILURE EXIT_FAILURE
+
+#define ADA_MALLOC malloc
+
+#define ADA_REALLOC realloc
+
+#define ada_init_array(type, header)                        \
+    do {                                                    \
+        size_t ada_internal_capacity = (ADA_INIT_CAPACITY); \
+        ADA_FREE((header).elements);                        \
+        (header).elements = (type *)ada_internal_allocate(  \
+            ada_internal_capacity, sizeof(type));           \
+        (header).length = 0;                                \
+        (header).capacity = ada_internal_capacity;          \
+    } while (0)
+
+#define ada_append(type, header, value)                                     \
+    do {                                                                    \
+        type ada_internal_value = (value);                                  \
+        if ((header).length == (header).capacity) {                         \
+            size_t ada_internal_capacity = ada_internal_grown_capacity(     \
+                (header).capacity, sizeof(type));                           \
+            (header).elements = (type *)ada_internal_resize(                \
+                (header).elements, (header).length, ada_internal_capacity,  \
+                sizeof(type));                                              \
+            (header).capacity = ada_internal_capacity;                      \
+        }                                                                   \
+        (header).elements[(header).length] = ada_internal_value;            \
+        (header).length++;                                                  \
+    } while (0)
+
+#define AML_DEF static
+
+#define AML_MALLOC malloc
+
+#define AML_ASSERT assert
+
+#define AML_MAT2D_AT(m, i, j) (m).elements[(AML_ASSERT((i) < (m).rows && (j) < (m).cols), (i) * (m).stride_r + (j))]
+
+#define ALA_DEF static
+
+#define aml_fabs  fabsf
+
+#define AML_IS_ZERO(x) (aml_fabs(x) < AML_EPS)
+
+#define AML_FREE free
+
+#define asm_dprintSIZE_T(var) asm_dprintINFO(#var" = %zu", var)
+
+#define asm_string_view_from_CLIT(lit) ((struct Asm_String_View){.length = sizeof(lit) - 1, .elements = (lit)})
+
+#define asm_dprintINFO(...)                                         \
+    do {                                                            \
+        fprintf(stdout, "[INFO] %s:%d:\n%*sIn function '%s':\n%*s", \
+                __FILE__, __LINE__, 7, "", __func__, 7, "");        \
+        fprintf(stdout, __VA_ARGS__);                               \
+        fputc('\n', stdout);                                        \
+    } while (0)
+
+#define ADA_INIT_CAPACITY 5
+
+#define ADA_FREE free
+
+#define AML_EPS 1e-5f
+
+enum Location_Type {
+    NONE,
+    EVALUATED,
+    OFFSET,
+    BETWEEN
+};
+
+struct Location {
+    enum Location_Type type;
+    struct Asm_String_View name;
+    union {
+        struct {
+            int pos_x;
+            int pos_y;
+        } evaluated;
+        struct {
+            struct Asm_String_View reference_name;
+            int delta_x;
+            int delta_y;
+        } offset;
+        struct {
+            struct Asm_String_View reference_name1;
+            struct Asm_String_View reference_name2;
+        } between;
+    };
+};
+
+struct Locations {
+    size_t capacity;
+    size_t length;
+    struct Location *elements;
+};
+
+struct Asm_String_Builder {
+    size_t capacity;
+    size_t length;
+    char *elements;
+};
+
+struct Asm_String_View {
+    size_t length;
+    char *elements;
+};
+
+struct Asm_SV_Array {
+    size_t capacity;
+    size_t length;
+    struct Asm_String_View *elements;
+};
+
+struct Ala_Symmetric_Spectrum_Info {
+    aml_real max_abs_eigenvalue;
+    aml_real min_abs_eigenvalue;
+    aml_real min_abs_significant_eigenvalue;
+    aml_real tolerance;
+    aml_real reciprocal_condition_number;
+    aml_real effective_condition_number;
+    size_t numerical_rank;
+    bool is_numerically_singular;
+};
+
+enum Ala_Upper_Triangulate_Flag{
+    /**
+     * Normalize pivot rows so the diagonal pivot becomes 1.
+     */
+    ALA_UPPER_TRIANGULATE_ONES_ON_DIAG = 1 << 0,
+    /**
+     * Enable row swapping / pivot search.
+     */
+    ALA_UPPER_TRIANGULATE_ROW_SWAPPING = 1 << 1,
+};
+
+enum Ala_Reduce_Flag{
+    /**
+     * Enable row swapping / pivot search.
+     */
+    ALA_REDUCE_RAW_SWAP = 1 << 0,
+};
+
+typedef float aml_real;
+
+typedef double aml_real;
+
+struct Aml_Mat2d {
+    size_t rows;
+    size_t cols;
+    size_t stride_r; /* elements to traverse to reach the next row */
+    aml_real *elements;
+};
+
+struct Aml_Mat2d_uint32 {
+    size_t rows;
+    size_t cols;
+    size_t stride_r; /* elements to traverse to reach the next row */
+    uint32_t *elements;
+};
+
+ASM_DEF struct Asm_String_Builder asm_string_builder_get_from_file_name(char *file_name)
+{
+    struct Asm_String_Builder res = {0};
+
+    FILE *fp = fopen(file_name, "rt");
+    if (fp == NULL) {
+        int err = errno;
+        asm_dprintERROR("Cannot open file %s: %s", file_name, strerror(err));
+        return res;
+    }
+
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        int err = errno;
+        asm_dprintERROR("Failed to seek to end of file %s: %s", file_name, strerror(err));
+        fclose(fp);
+        return res;
+    }
+
+    long size = ftell(fp);
+    if (size < 0) {
+        int err = errno;
+        asm_dprintERROR( "Failed to tell size of file %s: %s", file_name, strerror(err));
+        fclose(fp);
+        return res;
+    }
+
+    if (fseek(fp, 0, SEEK_SET) != 0) {
+        int err = errno;
+        asm_dprintERROR( "Failed to seek to start of file %s: %s", file_name, strerror(err));
+        fclose(fp);
+        return res;
+    }
+
+    res.length = (size_t)size;
+    res.capacity = (size_t)size;
+    res.elements = ASM_MALLOC(res.length);
+    if (res.elements == NULL) {
+        asm_dprintERROR("Memory allocation failed for file %s (%zu bytes).", file_name, res.length);
+        fclose(fp);
+        res.length = 0;
+        return res;
+    }
+
+    res.length = fread(res.elements, 1, res.capacity, fp);
+    if (ferror(fp)) {
+        int err = errno;
+        asm_dprintERROR("Failed to read file %s: %s", file_name, strerror(err));
+        ASM_FREE(res.elements);
+        fclose(fp);
+        return (struct Asm_String_Builder){0};
+    }
+
+    if (fclose(fp) != 0) {
+        int err = errno;
+        asm_dprintERROR( "Failed to close file %s: %s", file_name, strerror(err));
+        ASM_FREE(res.elements);
+        res.elements = NULL;
+        res.length = 0;
+        return res;
+    }
+
+    return res;
+}
+
+ASM_DEF struct Asm_String_View asm_string_view_get_from_string_builder(struct Asm_String_Builder sb)
+{
+    return (struct Asm_String_View){
+        .length = sb.length,
+        .elements = sb.elements
+    };
+}
+
+ASM_DEF struct Asm_String_View asm_string_view_chop_by_delimiter(struct Asm_String_View *sv, char delimiter)
+{
+    ASM_ASSERT(sv != NULL);
+    ASM_ASSERT(sv->length == 0 || sv->elements != NULL);
+
+    struct Asm_String_View res = {
+        .length = 0,
+        .elements = sv->elements,
+    };
+
+    if (sv->length == 0) {
+        return res;
+    }
+
+    size_t i = 0;
+    while (i < sv->length && sv->elements[i] != delimiter) {
+        i++;
+    }
+
+    res.length = i;
+    size_t consumed = i;
+    if (consumed < sv->length) {
+        consumed++; /* Skip the delimiter. */
+    }
+
+    sv->elements += consumed;
+    sv->length -= consumed;
+
+    // asm_dprintINFO("i: %zu", i);
+    // asm_string_view_print(*sv);
+    // asm_string_view_print(res);
+    // ASM_ASSERT(0);
+    return res;
+}
+
+ASM_DEF void asm_string_view_consume(struct Asm_String_View *sv, size_t n)
+{
+    sv->elements += n;
+    sv->length -= n;
+}
+
+ASM_DEF size_t asm_string_view_skip_space(struct Asm_String_View sv)
+{
+    size_t i = 0;
+
+    while (i < sv.length &&
+           strchr(" \t\n\r\f\v", sv.elements[i]) != NULL &&
+           sv.elements[i] != '\0') {
+        ++i;
+    }
+
+    return i;
+}
+
+static size_t asm_string_view_skip_base_prefix(const char *text, size_t len,
+                                      size_t i, size_t base)
+{
+    if (i >= len || len - i < 2 || text[i] != '0') {
+        return i;
+    }
+
+    char ch = text[i + 1];
+    if ((base == 2 && (ch == 'b' || ch == 'B')) ||
+        (base == 8 && (ch == 'o' || ch == 'O')) ||
+        (base == 16 && (ch == 'x' || ch == 'X'))) {
+        return i + 2;
+    }
+
+    return i;
+}
+
+ASM_DEF int asm_string_view_digit(char ch)
+{
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'z') return ch - 'a' + 10;
+    if (ch >= 'A' && ch <= 'Z') return ch - 'A' + 10;
+    return -1;
+}
+
+static uintmax_t asm_string_view_parse_integer(struct Asm_String_View *sv, size_t base, uintmax_t positive_limit, uintmax_t negative_limit, bool *negative)
+{
+    /* BY AI */
+    *negative = false;
+    if (base < 2 || base > 36) return 0;
+
+    size_t i = asm_string_view_skip_space(*sv);
+    if (i < sv->length && (sv->elements[i] == '+' || sv->elements[i] == '-')) {
+        *negative = sv->elements[i] == '-';
+        ++i;
+    }
+    if (*negative && negative_limit == 0) return 0;
+
+    i = asm_string_view_skip_base_prefix(sv->elements, sv->length, i, base);
+
+    uintmax_t limit = *negative ? negative_limit : positive_limit;
+    uintmax_t cutoff = limit / base;
+    uintmax_t last_digit = limit % base;
+    uintmax_t value = 0;
+    size_t start = i;
+
+    for (; i < sv->length; ++i) {
+        int digit = asm_string_view_digit(sv->elements[i]);
+        if (digit < 0 || (size_t)digit >= base) break;
+
+        uintmax_t d = (uintmax_t)digit;
+        if (value > cutoff || (value == cutoff && d > last_digit)) {
+            value = limit;
+        } else {
+            value = value * base + d;
+        }
+    }
+
+    if (i != start) asm_string_view_consume(sv, i);
+    return value;
+}
+
+ASM_DEF int asm_string_view_to_int(struct Asm_String_View *sv, size_t base)
+{
+    /* BY AI */
+    const uintmax_t negative_limit = (uintmax_t)(-(INT_MIN + 1)) + 1;
+    bool negative;
+    uintmax_t value = asm_string_view_parse_integer(sv, base, INT_MAX, negative_limit, &negative);
+
+    if (!negative) return (int)value;
+    if (value == negative_limit) return INT_MIN;
+    return -(int)value;
+}
+
+ASM_DEF int asm_string_view_compare(struct Asm_String_View sv1, struct Asm_String_View sv2)
+{
+    size_t n = asm_min(sv1.length, sv2.length);
+
+    for (size_t i = 0; i < n; ++i) {
+        char a = sv1.elements[i];
+        char b = sv2.elements[i];
+
+        if (a != b) {
+            return a < b ? -1 : 1;
+        }
+    }
+
+    return (sv1.length > sv2.length) - (sv1.length < sv2.length);
+}
+
+ASM_DEF int asm_string_view_in_sv_array(struct Asm_SV_Array sv_array, struct Asm_String_View sv)
+{
+    for (size_t i = 0; i < sv_array.length; i++) {
+        if (0 == asm_string_view_compare(sv_array.elements[i], sv)) {
+            return (int)i;
+        }
+    }
+
+    return -1;
+}
+
+static inline void ada_internal_fail(const char *message) {
+    ada_dprintERROR("%s", message); 
+    ADA_EXIT(ADA_EXIT_FAILURE);
+}
+
+static inline void *ada_internal_allocate(size_t capacity, size_t element_size) {
+    if (capacity > SIZE_MAX / element_size) {
+        ada_internal_fail("Dynamic array allocation size overflow");
+    }
+    if (capacity == 0) {
+        return NULL;
+    }
+    void *pointer = ADA_MALLOC(capacity * element_size);
+    if (pointer == NULL) {
+        ada_internal_fail("Dynamic array allocation failed");
+    }
+    return pointer;
+}
+
+static inline size_t ada_internal_grown_capacity(size_t capacity, size_t element_size) {
+    size_t max_capacity = SIZE_MAX / element_size;
+    if (capacity >= max_capacity) {
+        ada_internal_fail("Dynamic array capacity overflow");
+    }
+    size_t increase = capacity / 2 + 1;
+    if (increase > max_capacity - capacity) {
+        return max_capacity;
+    }
+    return capacity + increase;
+}
+
+static inline void *ada_internal_resize(void *pointer, size_t length, size_t capacity, size_t element_size) {
+    if (capacity == 0 || capacity < length || capacity > SIZE_MAX / element_size) {
+        ada_internal_fail("Invalid dynamic array capacity");
+    }
+    void *new_pointer = ADA_REALLOC(pointer, capacity * element_size);
+    if (new_pointer == NULL) {
+        ada_internal_fail("Dynamic array allocation failed");
+    }
+    return new_pointer;
+}
+
+struct Asm_SV_Array get_all_locations_name(struct Locations locations)
+{
+    struct Asm_SV_Array location_names = {0};
+    ada_init_array(struct Asm_String_View, location_names);
+    for (size_t i = 0; i < locations.length; i++) {
+        struct Location current_loc = locations.elements[i];
+        if (-1 == asm_string_view_in_sv_array(location_names, current_loc.name)) {
+            ada_append(struct Asm_String_View, location_names, current_loc.name);
+        }
+        if (current_loc.type == OFFSET) {
+            if (-1 == asm_string_view_in_sv_array(location_names, current_loc.offset.reference_name)) {
+                ada_append(struct Asm_String_View, location_names, current_loc.offset.reference_name);
+            }
+        } else if (current_loc.type == BETWEEN) {
+            if (-1 == asm_string_view_in_sv_array(location_names, current_loc.between.reference_name1)) {
+                ada_append(struct Asm_String_View, location_names, current_loc.between.reference_name1);
+            }
+            if (-1 == asm_string_view_in_sv_array(location_names, current_loc.between.reference_name2)) {
+                ada_append(struct Asm_String_View, location_names, current_loc.between.reference_name2);
+            }
+        }
+    }
+
+    return location_names;
+}
+
+AML_DEF struct Aml_Mat2d aml_mat2d_alloc(size_t rows, size_t cols)
+{
+    struct Aml_Mat2d m;
+    m.rows = rows;
+    m.cols = cols;
+    m.stride_r = cols;
+    m.elements = (aml_real*)AML_MALLOC(sizeof(aml_real)*rows*cols);
+    AML_ASSERT(m.elements != NULL);
+    
+    return m;
+}
+
+AML_DEF void aml_fill(struct Aml_Mat2d m, aml_real x)
+{
+    for (size_t i = 0; i < m.rows; ++i) {
+        for (size_t j = 0; j < m.cols; ++j) {
+            AML_MAT2D_AT(m, i, j) = x;
+        }
+    }
+}
+
+AML_DEF void aml_rows_swap(struct Aml_Mat2d m, size_t r1, size_t r2)
+{
+    for (size_t j = 0; j < m.cols; j++) {
+        aml_real temp = AML_MAT2D_AT(m, r1, j);
+        AML_MAT2D_AT(m, r1, j) = AML_MAT2D_AT(m, r2, j);
+        AML_MAT2D_AT(m, r2, j) = temp;
+    }
+}
+
+AML_DEF void aml_mult_row(struct Aml_Mat2d m, size_t r, aml_real factor)
+{
+    for (size_t j = 0; j < m.cols; ++j) {
+        AML_MAT2D_AT(m, r, j) *= factor;
+    }
+}
+
+AML_DEF void aml_sub_src_row_time_factor_from_des_row(struct Aml_Mat2d m, size_t des_r, size_t src_r, aml_real factor)
+{
+    AML_ASSERT(des_r < m.rows);
+    AML_ASSERT(src_r < m.rows);
+    for (size_t j = 0; j < m.cols; ++j) {
+        AML_MAT2D_AT(m, des_r, j) -= factor * AML_MAT2D_AT(m, src_r, j);
+    }
+}
+
+ALA_DEF aml_real ala_upper_triangulate(struct Aml_Mat2d m, enum Ala_Upper_Triangulate_Flag flags, struct Aml_Mat2d *swizzle)
+{
+    /* preforming Gauss elimination: https://en.wikipedia.org/wiki/Gaussian_elimination */
+    /* returns the factor multiplying the determinant */
+
+    if (swizzle) {
+        AML_ASSERT(swizzle->rows == m.rows && swizzle->cols == 1);
+        for (size_t i = 0; i < m.rows; ++i) {
+            AML_MAT2D_AT(*swizzle, i, 0) = (aml_real)i;
+        }
+    }
+
+    aml_real factor_to_return = 1;
+
+    size_t r = 0;
+    for (size_t c = 0; c < m.cols && r < m.rows; c++) {
+        if (flags & ALA_UPPER_TRIANGULATE_ROW_SWAPPING) {
+            /* finding biggest first number (absolute value); partial pivoting */
+            size_t piv = r;
+            aml_real best = aml_fabs(AML_MAT2D_AT(m, r, c));
+            for (size_t i = r + 1; i < m.rows; i++) {
+                aml_real v = aml_fabs(AML_MAT2D_AT(m, i, c));
+                if (v > best) {
+                    best = v;
+                    piv = i;
+                }
+            }
+            if (AML_IS_ZERO(best)) {
+                continue; /* move to next column, same pivot row r */
+            }
+            if (piv != r) {
+                aml_rows_swap(m, piv, r);
+                if (swizzle) {
+                    for (size_t i = 0; i < m.rows; ++i) {
+                        aml_real *row = &AML_MAT2D_AT(*swizzle, i, 0);
+                        if (*row == (aml_real)piv) {
+                            *row = (aml_real)r;
+                        } else if (*row == (aml_real)r) {
+                            *row = (aml_real)piv;
+                        }
+                    }
+                }
+                factor_to_return *= -(aml_real)1;
+            }
+        }
+
+        aml_real pivot = AML_MAT2D_AT(m, r, c);
+        AML_ASSERT(!AML_IS_ZERO(pivot));
+
+        if (flags & ALA_UPPER_TRIANGULATE_ONES_ON_DIAG) {
+            aml_mult_row(m, r, (aml_real)1 / pivot);
+            factor_to_return *= pivot;
+            pivot = (aml_real)1;
+        }
+
+        /* Eliminate entries below pivot in column c */
+        for (size_t i = r + 1; i < m.rows; i++) {
+            aml_real f = AML_MAT2D_AT(m, i, c) / pivot;
+            aml_sub_src_row_time_factor_from_des_row(m, i, r, f);
+        }
+        r++;
+    }
+    return factor_to_return;
+}
+
+AML_DEF bool aml_row_find_first_non_zero_value(struct Aml_Mat2d m, size_t r, size_t *non_zero_col)
+{
+    for (size_t c = 0; c < m.cols; ++c) {
+        if (!AML_IS_ZERO(AML_MAT2D_AT(m, r, c))) {
+            *non_zero_col = c;
+            return true;
+        }
+    }
+    return false;
+}
+
+ALA_DEF size_t ala_reduce(struct Aml_Mat2d m, enum Ala_Reduce_Flag flags, struct Aml_Mat2d *swizzle)
+{
+    /* preforming Gauss–Jordan reduction to Reduced Row Echelon Form (RREF) */
+    /* Gauss elimination: https://en.wikipedia.org/wiki/Gaussian_elimination */
+
+    if (flags & ALA_REDUCE_RAW_SWAP) {
+        ala_upper_triangulate(m, ALA_UPPER_TRIANGULATE_ONES_ON_DIAG | ALA_UPPER_TRIANGULATE_ROW_SWAPPING, swizzle);
+    } else {
+        ala_upper_triangulate(m, ALA_UPPER_TRIANGULATE_ONES_ON_DIAG, swizzle);
+    }
+
+    size_t rank = 0;
+
+    for (int r = (int)m.rows-1; r >= 0; r--) {
+        size_t c = m.cols-1;
+        if (!aml_row_find_first_non_zero_value(m, r, &c)) {
+            continue; /* row of zeros */
+        }
+        for (int i = 0; i < r; i++) {
+            aml_real factor = AML_MAT2D_AT(m, i, c);
+            aml_sub_src_row_time_factor_from_des_row(m, i, r, factor);
+        }
+        rank++;
+    }
+
+    return rank;
+}
+
+AML_DEF void aml_mat2d_free(struct Aml_Mat2d m)
+{
+    AML_FREE(m.elements);
+}
+
+void find_X(struct Locations locations, int *Xx, int *Xy)
+{
+    struct Asm_SV_Array location_names = get_all_locations_name(locations);
+    asm_dprintSIZE_T(location_names.length);
+    struct Aml_Mat2d A = aml_mat2d_alloc(locations.length, location_names.length + 2);
+    struct Aml_Mat2d swizzle = aml_mat2d_alloc(locations.length, 1);
+    aml_fill(A, 0);
+
+    for (size_t i = 0; i < locations.length; i++) {
+        struct Location current_loc = locations.elements[i];
+        switch (current_loc.type) {
+            case NONE:
+            {
+                asm_dprintERROR("Got NONE location type.");
+                exit(-1);
+            } break;
+            case EVALUATED:
+            {
+                int index = asm_string_view_in_sv_array(location_names, current_loc.name);
+                if (index == -1) {
+                    asm_dprintERROR("Got location name that is not in location names array.");
+                    exit(-1);
+                }
+                AML_MAT2D_AT(A, i, (size_t)index) += 1;
+                AML_MAT2D_AT(A, i, A.cols-2) += current_loc.evaluated.pos_x;
+                AML_MAT2D_AT(A, i, A.cols-1) += current_loc.evaluated.pos_y;
+            } break;
+            case OFFSET:
+            {
+                int current_index = asm_string_view_in_sv_array(location_names, current_loc.name);
+                if (current_index == -1) {
+                    asm_dprintERROR("Got location name that is not in location names array.");
+                    exit(-1);
+                }
+                int ref_index = asm_string_view_in_sv_array(location_names, current_loc.offset.reference_name);
+                if (ref_index == -1) {
+                    asm_dprintERROR("Got location name that is not in location names array.");
+                    exit(-1);
+                }
+                AML_MAT2D_AT(A, i, (size_t)current_index) += 1;
+                AML_MAT2D_AT(A, i, (size_t)ref_index) += -1;
+                AML_MAT2D_AT(A, i, A.cols-2) += current_loc.offset.delta_x;
+                AML_MAT2D_AT(A, i, A.cols-1) += current_loc.offset.delta_y;
+            } break;
+            case BETWEEN:
+            {
+                int current_index = asm_string_view_in_sv_array(location_names, current_loc.name);
+                if (current_index == -1) {
+                    asm_dprintERROR("Got location name that is not in location names array.");
+                    exit(-1);
+                }
+                int ref1_index = asm_string_view_in_sv_array(location_names, current_loc.between.reference_name1);
+                if (ref1_index == -1) {
+                    asm_dprintERROR("Got location name that is not in location names array.");
+                    exit(-1);
+                }
+                int ref2_index = asm_string_view_in_sv_array(location_names, current_loc.between.reference_name2);
+                if (ref2_index == -1) {
+                    asm_dprintERROR("Got location name that is not in location names array.");
+                    exit(-1);
+                }
+                AML_MAT2D_AT(A, i, (size_t)current_index) += 2;
+                AML_MAT2D_AT(A, i, (size_t)ref1_index) += -1;
+                AML_MAT2D_AT(A, i, (size_t)ref2_index) += -1;
+                AML_MAT2D_AT(A, i, A.cols-2) += 0;
+                AML_MAT2D_AT(A, i, A.cols-1) += 0;
+            } break;
+        }
+    }
+
+    ala_reduce(A, ALA_REDUCE_RAW_SWAP, &swizzle);
+
+    size_t new_raw = (size_t)AML_MAT2D_AT(swizzle, asm_string_view_in_sv_array(location_names, asm_string_view_from_CLIT("X")), 0);
+    if (Xx) *Xx = (int)AML_MAT2D_AT(A, new_raw, A.cols-2);
+    if (Xy) *Xy = (int)AML_MAT2D_AT(A, new_raw, A.cols-1);
+
+
+    aml_mat2d_free(A);
+    aml_mat2d_free(swizzle);
+    ASM_FREE(location_names.elements);
+}
+
+int main()
+{
+    const bool sample = false;
+    // const bool sample = true;
+    struct Asm_String_Builder sb = asm_string_builder_get_from_file_name(sample ? "../test_input1.txt" : "../input.txt");
+    struct Asm_String_View sv_file = asm_string_view_get_from_string_builder(sb);
+
+    struct Locations locations = {0};
+    ada_init_array(struct Location, locations);
+
+    for (; sv_file.length; ) {
+        struct Asm_String_View line = asm_string_view_chop_by_delimiter(&sv_file, '\n');
+        // asm_string_view_print(line);
+        struct Location loc = {
+            .name = asm_string_view_chop_by_delimiter(&line, ' '),
+            .type = NONE,
+        };
+        asm_string_view_consume(&line, 3);
+        if (line.elements[0] == 'a') {
+            loc.type = EVALUATED;
+            asm_string_view_consume(&line, 3);
+            loc.evaluated.pos_x = asm_string_view_to_int(&line, 10);
+            asm_string_view_consume(&line, 1);
+            loc.evaluated.pos_y = asm_string_view_to_int(&line, 10);
+        } else if (line.elements[0] == 'b') {
+            loc.type = BETWEEN;
+            (void)asm_string_view_chop_by_delimiter(&line, ' ');
+            loc.between.reference_name1 = asm_string_view_chop_by_delimiter(&line, ' ');
+            (void)asm_string_view_chop_by_delimiter(&line, ' ');
+            loc.between.reference_name2 = asm_string_view_chop_by_delimiter(&line, ' ');
+        } else {
+            loc.type = OFFSET;
+            loc.offset.delta_x = asm_string_view_to_int(&line, 10);
+            asm_string_view_consume(&line, 1);
+            loc.offset.delta_y = asm_string_view_to_int(&line, 10);
+            (void)asm_string_view_chop_by_delimiter(&line, ' ');
+            (void)asm_string_view_chop_by_delimiter(&line, ' ');
+            loc.offset.reference_name = asm_string_view_chop_by_delimiter(&line, ' ');
+        }
+        ada_append(struct Location, locations, loc);
+    }
+
+    int Xx = 0, Xy = 0;
+    find_X(locations, &Xx, &Xy);
+    asm_dprintINFO("X: {%d,%d}", Xx, Xy);
+
+    ASM_FREE(locations.elements);
+
+    ASM_FREE(sb.elements);
+
+    return 0;
+}
+
