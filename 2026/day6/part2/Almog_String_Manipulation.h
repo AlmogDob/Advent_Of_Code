@@ -69,6 +69,8 @@ struct Asm_String_View {
         fprintf(stderr, __VA_ARGS__);                               \
         fputc('\n', stderr);                                        \
     } while (0)
+#define asm_dprintSIZE_T(var) asm_dprintINFO(#var" = %zu", var)
+#define asm_dprintINT(var) asm_dprintINFO(#var" = %d", var)
 
 #define asm_string_view_from_CLIT(lit) {.length = sizeof(lit) - 1, .elements = (lit)}
 #define asm_min(a, b) ((a) < (b) ? (a) : (b))
